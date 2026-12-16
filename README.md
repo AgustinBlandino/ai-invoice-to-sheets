@@ -17,7 +17,6 @@ flowchart LR
 |---|---|
 | ![Invoice log](docs/screenshots/sheet.png) | ![Alert email](docs/screenshots/alert-email.png) |
 
-![n8n workflow](docs/screenshots/n8n-workflow.png)
 
 **How the work is split**
 
