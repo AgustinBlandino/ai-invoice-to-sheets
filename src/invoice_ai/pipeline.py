@@ -44,6 +44,8 @@ class Pipeline:
                 issues = validate(invoice, existing_keys=keys, tolerance=self.tolerance,
                                   max_age_days=self.max_age_days)
                 has_errors = any(i.severity == Severity.ERROR for i in issues)
+                if not has_errors:  # extractor notes only matter when a human reviews the row
+                    issues = [i for i in issues if i.code != "EXTRACTION_NOTE"]
                 result = ProcessResult(
                     file_name=file_name, file_hash=file_hash, source=source, processed_at=now,
                     status=Status.NEEDS_REVIEW if has_errors else Status.OK,

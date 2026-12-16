@@ -30,7 +30,8 @@ does not match the line items, report both as printed. A separate validation ste
 - Dates are YYYY-MM-DD. Read day/month order from the document's country and language.
 - If a field is not on the document, use null. Never invent a value.
 - If the document is not an invoice, bill or receipt, set is_invoice to false and leave the rest null or empty.
-- Use notes for anything you could not read with confidence."""
+- notes is only for text you could not read with confidence (blurry, cut off, handwritten). \
+Do not comment on totals, taxes or math there, and leave notes null when everything was readable."""
 
 
 class ExtractionError(Exception):
