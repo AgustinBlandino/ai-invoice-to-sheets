@@ -30,8 +30,10 @@ def _items_summary(r: ProcessResult) -> str:
         return ""
     parts = []
     for li in r.invoice.line_items:
-        qty = f"{li.quantity:g} x " if li.quantity is not None else ""
-        parts.append(f"• {li.description}: {qty}{li.amount:,.2f}")
+        if li.quantity is not None and li.unit_price is not None:
+            parts.append(f"• {li.description}: {li.quantity:g} x {li.unit_price:,.2f} = {li.amount:,.2f}")
+        else:
+            parts.append(f"• {li.description}: {li.amount:,.2f}")
     return "\n".join(parts)
 
 
