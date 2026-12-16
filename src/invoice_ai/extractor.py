@@ -54,7 +54,7 @@ def detect_media_type(file_name: str) -> str:
 class ClaudeExtractor:
     """Sends the document to Claude and parses the reply with structured outputs."""
 
-    def __init__(self, model: str = "claude-opus-5-5", effort: str = "medium",
+    def __init__(self, model: str = "claude-haiku-5-5", effort: str = "medium",
                  client: anthropic.Anthropic | None = None) -> None:
         self.model = model
         self.effort = effort

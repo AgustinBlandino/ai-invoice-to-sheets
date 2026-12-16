@@ -14,7 +14,7 @@ def _env(name: str, default: str = "") -> str:
 
 @dataclass(frozen=True)
 class Settings:
-    claude_model: str = "claude-opus-5-5"
+    claude_model: str = "claude-haiku-5-5"
     claude_effort: str = "medium"
 
     sink: str = "sheets"
@@ -48,7 +48,7 @@ class Settings:
     def from_env(cls) -> "Settings":
         load_dotenv()
         return cls(
-            claude_model=_env("CLAUDE_MODEL", "claude-opus-5-5"),
+            claude_model=_env("CLAUDE_MODEL", "claude-haiku-5-5"),
             claude_effort=_env("CLAUDE_EFFORT", "medium"),
             sink=_env("SINK", "sheets").lower(),
             google_service_account_file=_env("GOOGLE_SERVICE_ACCOUNT_FILE", "./service-account.json"),

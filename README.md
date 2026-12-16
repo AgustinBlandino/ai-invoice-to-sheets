@@ -125,8 +125,8 @@ All settings are environment variables; see [`.env.example`](.env.example). The 
 | Variable | Default | Notes |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | | Or sign in with `ant auth login` |
-| `CLAUDE_MODEL` | `claude-opus-5-5` | Any current Claude model |
-| `CLAUDE_EFFORT` | `medium` | `low` is cheaper and fine for clean digital PDFs |
+| `CLAUDE_MODEL` | `claude-haiku-5-5` | Cheapest current model and accurate on the samples. Try `claude-sonnet-5-5` for hard scans or handwriting |
+| `CLAUDE_EFFORT` | `medium` | `low` is cheaper for clean digital PDFs |
 | `SINK` | `sheets` | `csv` for local runs |
 | `AMOUNT_TOLERANCE` | `0.05` | Rounding tolerance for amount checks |
 | `SMTP_*`, `ALERT_EMAIL_*` | | Email alerts (Gmail: `smtp.gmail.com` and an App Password) |
