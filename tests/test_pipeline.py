@@ -1,3 +1,5 @@
+import csv
+
 from conftest import SAMPLES, FixtureExtractor
 
 from invoice_ai.extractor import ExtractionError
@@ -24,7 +26,8 @@ def test_end_to_end_on_samples(tmp_path, fixture_extractor):
     assert northwind.status == Status.NEEDS_REVIEW
     assert "LINE_ITEMS_MISMATCH" in {i.code for i in northwind.issues}
 
-    rows = (tmp_path / "invoices.csv").read_text().splitlines()
+    with (tmp_path / "invoices.csv").open(newline="", encoding="utf-8") as f:
+        rows = list(csv.reader(f))
     assert len(rows) == 1 + 5
     lines = (tmp_path / "line_items.csv").read_text().splitlines()
     assert len(lines) == 1 + 4 + 4 + 3 + 3 + 3

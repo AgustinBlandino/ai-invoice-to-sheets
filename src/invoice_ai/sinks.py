@@ -12,10 +12,11 @@ from .validator import invoice_key
 
 log = logging.getLogger(__name__)
 
+# Business columns first; technical ones (used for duplicate checks) last.
 INVOICE_HEADERS = [
-    "Processed At", "Status", "Issues", "Vendor", "Vendor Tax ID", "Invoice #",
-    "Invoice Date", "Due Date", "Currency", "Subtotal", "Tax", "Total", "Items",
-    "Line Items", "Source", "File", "File Hash", "Invoice Key", "Model",
+    "Status", "Vendor", "Invoice #", "Invoice Date", "Due Date", "Currency",
+    "Subtotal", "Tax", "Total", "Issues", "Line Items", "Source", "File",
+    "Processed At", "Vendor Tax ID", "Model", "Invoice Key", "File Hash",
 ]
 LINE_HEADERS = ["Invoice Key", "Invoice #", "Vendor", "Description", "Quantity", "Unit Price", "Amount"]
 
@@ -30,19 +31,29 @@ def _items_summary(r: ProcessResult) -> str:
     parts = []
     for li in r.invoice.line_items:
         qty = f"{li.quantity:g} x " if li.quantity is not None else ""
-        parts.append(f"{li.description}: {qty}{li.amount:,.2f}")
-    return " | ".join(parts)
+        parts.append(f"• {li.description}: {qty}{li.amount:,.2f}")
+    return "\n".join(parts)
+
+
+def _when(iso: str) -> str:
+    """2026-12-16T14:06:47+00:00 -> 2026-12-16 14:06 UTC"""
+    return iso[:16].replace("T", " ") + " UTC" if len(iso) >= 16 else iso
+
+
+def _issues(r: ProcessResult) -> str:
+    return "; ".join(i.message for i in r.issues)
 
 
 def invoice_row(r: ProcessResult) -> list:
     inv = r.invoice
     return [
-        r.processed_at, r.status.value, r.issue_summary,
-        _blank(inv and inv.vendor_name), _blank(inv and inv.vendor_tax_id), _blank(inv and inv.invoice_number),
+        r.status.value,
+        _blank(inv and inv.vendor_name), _blank(inv and inv.invoice_number),
         _blank(inv and inv.invoice_date), _blank(inv and inv.due_date), _blank(inv and inv.currency),
         _blank(inv and inv.subtotal), _blank(inv and inv.tax_amount), _blank(inv and inv.total),
-        len(inv.line_items) if inv else 0, _items_summary(r),
-        r.source, r.file_name, r.file_hash, _blank(inv and invoice_key(inv)), _blank(r.model),
+        _issues(r), _items_summary(r), r.source, r.file_name, _when(r.processed_at),
+        _blank(inv and inv.vendor_tax_id), _blank(r.model),
+        _blank(inv and invoice_key(inv)), r.file_hash,
     ]
 
 

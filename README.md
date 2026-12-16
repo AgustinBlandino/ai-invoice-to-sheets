@@ -30,8 +30,8 @@ flowchart LR
   | Invalid or future invoice date | error |
   | Quantity x unit price differs from the line amount | warning |
   | Invoice older than `MAX_INVOICE_AGE_DAYS`, due date before issue date | warning |
-- **Google Sheets output**: one row per invoice with `Status` (`OK`, `NEEDS_REVIEW`, `FAILED`), `Issues`, the extracted fields and a line-item summary. Headers are created on the first run.
-- **Email alert** for every invoice that needs review or failed.
+- **Google Sheets output**: one row per invoice with `Status` (`OK`, `NEEDS_REVIEW`, `FAILED`), the extracted fields, what to check, and a line-item summary, in a pre-formatted sheet colored by status.
+- **HTML email alert** for every invoice that needs review or failed, with the invoice details and what to check.
 - **Errors are reported, not swallowed**: API failures, unreadable files and refusals become a `FAILED` row plus an alert.
 - **Cheap**: with Claude Haiku 5.5 a one-page invoice uses about 4,000 input and 300-550 output tokens, well under US$0.001 per invoice at published prices.
 
@@ -90,10 +90,10 @@ Set `API_TOKEN` in `.env` before exposing the API.
 
 **New invoice email** (Gmail) → **Split attachments** → **Extract + validate** (this API) → **Read existing rows** + **Check duplicates** → **Add row to sheet** → **Needs review?** → **Email alert** (Gmail)
 
-1. Create an empty Google Sheet.
-2. In n8n: *Workflows → Import from file*, pick the JSON.
-3. **New invoice email** and **Email alert**: sign in with Google (Gmail OAuth). In **Email alert**, set who gets the alerts.
-4. **Read existing rows** and **Add row to sheet**: sign in with Google (Sheets OAuth), pick your spreadsheet and its first tab.
+1. In n8n: *Workflows → Import from file*, pick the JSON.
+2. **Create the formatted sheet (once)**: open **Create sheet**, sign in with Google (Sheets OAuth), then run the **Run once: create formatted sheet** trigger. It creates an "AI Invoice Log" spreadsheet with styled headers, frozen first row and column, filters, number formats, and colors by status (green OK, amber needs review, red failed). The last node shows its link. Use the same credential in **Format columns**.
+3. **Read existing rows** and **Add row to sheet**: pick the same Google credential, choose "AI Invoice Log" and the "Invoices" tab.
+4. **New invoice email** and **Email alert**: sign in with Google (Gmail OAuth). In **Email alert**, set who gets the alerts. The alert is an HTML email with the invoice details, what to check, and a button to the log.
 5. **Extract + validate**: replace `https://YOUR-INVOICE-API` with your API address (tunnel or Railway). Create a **Header Auth** credential with name `X-API-Key` and your `API_TOKEN` as the value.
 6. Send yourself an email with one of the sample PDFs attached, then click *Test workflow* or activate it.
 

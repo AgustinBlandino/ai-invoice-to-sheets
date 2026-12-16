@@ -35,7 +35,8 @@ def test_process_invoice(tmp_path, fixture_extractor):
     assert body["invoice_key"] == "227654321|nw55310"
     assert body["row"]["Status"] == "NEEDS_REVIEW"
     assert body["row"]["Total"] == 1024.2
-    assert "752.20" in body["row"]["Issues"]
+    assert body["row"]["Issues"].startswith("Line items add up to 752.20")
+    assert list(body["row"])[:3] == ["Status", "Vendor", "Invoice #"]
     assert list(tmp_path.iterdir()) == []  # the API stores nothing
 
 
