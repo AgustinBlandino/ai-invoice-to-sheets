@@ -128,6 +128,8 @@
     },
     {
       "parameters": {
+        "resource": "message",
+        "operation": "post",
         "select": "channel",
         "channelId": {
           "__rl": true,
@@ -148,6 +150,8 @@
     },
     {
       "parameters": {
+        "resource": "message",
+        "operation": "send",
         "sendTo": "ap-team@example.com",
         "subject": "=[Needs review] Invoice {{ $json.invoice?.invoice_number ?? $json.file_name }}",
         "emailType": "text",
