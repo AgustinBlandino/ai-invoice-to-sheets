@@ -1,0 +1,34 @@
+{
+  "is_invoice": true,
+  "vendor_tax_id": "30-00000000-0",
+  "due_date": "2027-01-10",
+  "notes": null,
+  "prices_include_tax": false,
+  "tax_amount": 56214.06,
+  "vendor_name": "Distribuidora del Sur S.R.L.",
+  "invoice_number": "0003-00012877",
+  "invoice_date": "2026-12-10",
+  "currency": "ARS",
+  "line_items": [
+    {
+      "description": "Guantes de nitrilo talle M (caja x100)",
+      "quantity": 20,
+      "unit_price": 8450.0,
+      "amount": 169000.0
+    },
+    {
+      "description": "Barbijos tricapa (caja x50)",
+      "quantity": 10,
+      "unit_price": 5200.0,
+      "amount": 52000.0
+    },
+    {
+      "description": "Alcohol en gel 1 L",
+      "quantity": 12,
+      "unit_price": 3890.5,
+      "amount": 46686.0
+    }
+  ],
+  "subtotal": 267686.0,
+  "total": 323900.06
+}

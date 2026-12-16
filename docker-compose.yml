@@ -1,0 +1,29 @@
+# Runs the invoice API and a local n8n that calls it.
+#   docker compose up --build
+#   n8n:  http://localhost:5678   API docs: http://localhost:8000/docs
+services:
+  invoice-api:
+    build: .
+    env_file: .env
+    volumes:
+      - ./service-account.json:/app/service-account.json:ro
+    ports:
+      - "8000:8000"
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    ports:
+      - "5678:5678"
+    environment:
+      - GENERIC_TIMEZONE=UTC
+      - INVOICE_API_URL=http://invoice-api:8000
+      - INVOICE_API_TOKEN=${API_TOKEN}
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n:/workflows:ro
+    depends_on:
+      - invoice-api
+
+volumes:
+  n8n_data:

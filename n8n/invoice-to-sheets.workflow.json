@@ -1,0 +1,227 @@
+{
+  "name": "AI Invoice to Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "has:attachment (filename:pdf OR filename:png OR filename:jpg)",
+          "readStatus": "unread"
+        },
+        "options": {
+          "downloadAttachments": true
+        }
+      },
+      "id": "f0058485-b184-5071-89b2-6515180f7ea1",
+      "name": "New invoice email",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per invoice attachment (PDF or image), keeping who sent it.\nconst out = [];\nfor (const item of $input.all()) {\n  for (const bin of Object.values(item.binary ?? {})) {\n    const name = (bin.fileName ?? '').toLowerCase();\n    if (!/\\.(pdf|png|jpe?g|webp)$/.test(name)) continue;\n    out.push({\n      json: {\n        fileName: bin.fileName,\n        from: item.json.from?.text ?? item.json.from ?? 'unknown',\n        subject: item.json.subject ?? '',\n      },\n      binary: { data: bin },\n    });\n  }\n}\nreturn out;"
+      },
+      "id": "9d53b108-8a50-569a-9ed6-6df6c6cbd8ff",
+      "name": "Split attachments",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.INVOICE_API_URL }}/invoices",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "source",
+              "value": "=email:{{ $json.from }}"
+            },
+            {
+              "name": "notify",
+              "value": "false"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.INVOICE_API_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "89c71161-9469-5ec8-abd6-694678dc9674",
+      "name": "Extract + validate (Claude)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "45694b71-483e-506c-8b46-2cc45e2046b9",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "OK",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "67f3ba53-0f08-5e10-b2eb-24542abedf21",
+      "name": "Needs review?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#invoices",
+          "mode": "name"
+        },
+        "text": "=:warning: *Invoice needs review*: {{ $json.invoice?.vendor_name ?? $json.file_name }} #{{ $json.invoice?.invoice_number ?? '?' }}\nStatus: {{ $json.status }}\nTotal: {{ $json.invoice?.total ?? '-' }} {{ $json.invoice?.currency ?? '' }}\nIssues:\n{{ $json.issues.map(i => '• ' + i.message).join('\\n') }}",
+        "otherOptions": {}
+      },
+      "id": "d2f85aa5-981c-592b-a1c6-668f8ff4d964",
+      "name": "Slack alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "ap-team@example.com",
+        "subject": "=[Needs review] Invoice {{ $json.invoice?.invoice_number ?? $json.file_name }}",
+        "emailType": "text",
+        "message": "=Invoice needs review: {{ $json.invoice?.vendor_name ?? $json.file_name }} #{{ $json.invoice?.invoice_number ?? '?' }}\nStatus: {{ $json.status }}\nTotal: {{ $json.invoice?.total ?? '-' }} {{ $json.invoice?.currency ?? '' }}\nIssues:\n{{ $json.issues.map(i => '• ' + i.message).join('\\n') }}",
+        "options": {}
+      },
+      "id": "54b43671-c20f-5df9-b9a1-a29bd2d9fd93",
+      "name": "Email alert",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        880,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "New invoice email": {
+      "main": [
+        [
+          {
+            "node": "Split attachments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split attachments": {
+      "main": [
+        [
+          {
+            "node": "Extract + validate (Claude)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract + validate (Claude)": {
+      "main": [
+        [
+          {
+            "node": "Needs review?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs review?": {
+      "main": [
+        [
+          {
+            "node": "Slack alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "active": false,
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

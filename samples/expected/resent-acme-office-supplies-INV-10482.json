@@ -1,0 +1,40 @@
+{
+  "is_invoice": true,
+  "vendor_tax_id": "84-1234567",
+  "due_date": "2026-12-28",
+  "notes": null,
+  "prices_include_tax": false,
+  "tax_amount": 90.58,
+  "vendor_name": "Acme Office Supplies Inc.",
+  "invoice_number": "INV-10482",
+  "invoice_date": "2026-11-28",
+  "currency": "USD",
+  "line_items": [
+    {
+      "description": "Copy paper A4, 80gsm (box of 5 reams)",
+      "quantity": 6,
+      "unit_price": 42.5,
+      "amount": 255.0
+    },
+    {
+      "description": "Black toner cartridge HP 58A",
+      "quantity": 3,
+      "unit_price": 89.99,
+      "amount": 269.97
+    },
+    {
+      "description": "Ergonomic office chair, mesh back",
+      "quantity": 2,
+      "unit_price": 249.0,
+      "amount": 498.0
+    },
+    {
+      "description": "Desk organizer set",
+      "quantity": 4,
+      "unit_price": 18.75,
+      "amount": 75.0
+    }
+  ],
+  "subtotal": 1097.97,
+  "total": 1188.55
+}
