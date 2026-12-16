@@ -8,3 +8,4 @@ output/
 inbox/
 service-account*.json
 credentials*.json
+*.local.json
