@@ -11,6 +11,14 @@ flowchart LR
     E -- No --> F[Email alert]
 ```
 
+## Screenshots
+
+| Invoice log in Google Sheets | Alert email |
+|---|---|
+| ![Invoice log](docs/screenshots/sheet.png) | ![Alert email](docs/screenshots/alert-email.png) |
+
+![n8n workflow](docs/screenshots/n8n-workflow.png)
+
 **How the work is split**
 
 - **Invoice API (Python, this repo)** does the AI part: Claude reads the document and returns structured data, and plain code validates it. It stores nothing and needs only a Claude API key.
