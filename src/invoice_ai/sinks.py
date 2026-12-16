@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import logging
 from pathlib import Path
 from typing import Protocol
@@ -89,12 +90,16 @@ class GoogleSheetsSink:
     """Appends rows with a Google service account. Share the sheet with the account's email."""
 
     def __init__(self, service_account_file: str, sheet_id: str,
-                 invoices_ws: str = "Invoices", lines_ws: str = "Line Items") -> None:
+                 invoices_ws: str = "Invoices", lines_ws: str = "Line Items",
+                 service_account_json: str = "") -> None:
         import gspread  # imported here so CSV-only runs don't need Google credentials
 
         if not sheet_id:
             raise ValueError("GOOGLE_SHEET_ID is not set.")
-        gc = gspread.service_account(filename=service_account_file)
+        if service_account_json:  # whole key as an env var, for hosts like Railway
+            gc = gspread.service_account_from_dict(json.loads(service_account_json))
+        else:
+            gc = gspread.service_account(filename=service_account_file)
         self.book = gc.open_by_key(sheet_id)
         self.invoices = self._worksheet(invoices_ws, INVOICE_HEADERS)
         self.lines = self._worksheet(lines_ws, LINE_HEADERS)

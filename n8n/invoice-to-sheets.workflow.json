@@ -44,7 +44,9 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.INVOICE_API_URL }}/invoices",
+        "url": "https://YOUR-INVOICE-API.up.railway.app/invoices",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "sendQuery": true,
         "queryParameters": {
           "parameters": [
@@ -55,15 +57,6 @@
             {
               "name": "notify",
               "value": "false"
-            }
-          ]
-        },
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "X-API-Key",
-              "value": "={{ $env.INVOICE_API_TOKEN }}"
             }
           ]
         },
@@ -129,30 +122,8 @@
     {
       "parameters": {
         "resource": "message",
-        "operation": "post",
-        "select": "channel",
-        "channelId": {
-          "__rl": true,
-          "value": "#invoices",
-          "mode": "name"
-        },
-        "text": "=:warning: *Invoice needs review*: {{ $json.invoice?.vendor_name ?? $json.file_name }} #{{ $json.invoice?.invoice_number ?? '?' }}\nStatus: {{ $json.status }}\nTotal: {{ $json.invoice?.total ?? '-' }} {{ $json.invoice?.currency ?? '' }}\nIssues:\n{{ $json.issues.map(i => '• ' + i.message).join('\\n') }}",
-        "otherOptions": {}
-      },
-      "id": "d2f85aa5-981c-592b-a1c6-668f8ff4d964",
-      "name": "Slack alert",
-      "type": "n8n-nodes-base.slack",
-      "typeVersion": 2.2,
-      "position": [
-        880,
-        -100
-      ]
-    },
-    {
-      "parameters": {
-        "resource": "message",
         "operation": "send",
-        "sendTo": "ap-team@example.com",
+        "sendTo": "you@example.com",
         "subject": "=[Needs review] Invoice {{ $json.invoice?.invoice_number ?? $json.file_name }}",
         "emailType": "text",
         "message": "=Invoice needs review: {{ $json.invoice?.vendor_name ?? $json.file_name }} #{{ $json.invoice?.invoice_number ?? '?' }}\nStatus: {{ $json.status }}\nTotal: {{ $json.invoice?.total ?? '-' }} {{ $json.invoice?.currency ?? '' }}\nIssues:\n{{ $json.issues.map(i => '• ' + i.message).join('\\n') }}",
@@ -164,7 +135,7 @@
       "typeVersion": 2.1,
       "position": [
         880,
-        100
+        -100
       ]
     }
   ],
@@ -205,11 +176,6 @@
     "Needs review?": {
       "main": [
         [
-          {
-            "node": "Slack alert",
-            "type": "main",
-            "index": 0
-          },
           {
             "node": "Email alert",
             "type": "main",

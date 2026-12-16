@@ -14,7 +14,8 @@ def build_sink(settings: Settings):
         return CsvSink(settings.csv_output_dir)
     if settings.sink == "sheets":
         return GoogleSheetsSink(settings.google_service_account_file, settings.google_sheet_id,
-                                settings.invoices_worksheet, settings.line_items_worksheet)
+                                settings.invoices_worksheet, settings.line_items_worksheet,
+                                settings.google_service_account_json)
     raise ValueError(f"Unknown SINK {settings.sink!r} (use 'sheets' or 'csv').")
 
 

@@ -19,6 +19,7 @@ class Settings:
 
     sink: str = "sheets"
     google_service_account_file: str = "./service-account.json"
+    google_service_account_json: str = field(default="", repr=False)
     google_sheet_id: str = ""
     invoices_worksheet: str = "Invoices"
     line_items_worksheet: str = "Line Items"
@@ -51,6 +52,7 @@ class Settings:
             claude_effort=_env("CLAUDE_EFFORT", "medium"),
             sink=_env("SINK", "sheets").lower(),
             google_service_account_file=_env("GOOGLE_SERVICE_ACCOUNT_FILE", "./service-account.json"),
+            google_service_account_json=_env("GOOGLE_SERVICE_ACCOUNT_JSON"),
             google_sheet_id=_env("GOOGLE_SHEET_ID"),
             invoices_worksheet=_env("INVOICES_WORKSHEET", "Invoices"),
             line_items_worksheet=_env("LINE_ITEMS_WORKSHEET", "Line Items"),

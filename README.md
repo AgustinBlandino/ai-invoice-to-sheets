@@ -1,6 +1,6 @@
 # AI Invoice to Google Sheets
 
-Invoices arrive as PDFs, scans or email attachments. This project reads them with Claude, checks the numbers in code, and writes one clean row per invoice to Google Sheets. Anything that doesn't add up (a wrong total, a duplicate, a missing field) is flagged in the sheet and sent to Slack or email for a human to check.
+Invoices arrive as PDFs, scans or email attachments. This project reads them with Claude, checks the numbers in code, and writes one clean row per invoice to Google Sheets. Anything that doesn't add up (a wrong total, a duplicate, a missing field) is flagged in the sheet and emailed to someone to check.
 
 ```mermaid
 flowchart LR
@@ -8,7 +8,7 @@ flowchart LR
     B --> C{Validation in code}
     C -- OK --> D[(Google Sheets<br/>Invoices + Line Items)]
     C -- Needs review --> D
-    C -- Needs review --> E[Slack / email alert]
+    C -- Needs review --> E[Email alert]
 ```
 
 ## What it does
@@ -27,7 +27,7 @@ flowchart LR
   | Quantity x unit price differs from the line amount | warning |
   | Invoice older than `MAX_INVOICE_AGE_DAYS`, due date before issue date | warning |
 - **Google Sheets output**: an `Invoices` tab (one row per invoice, with `Status` and `Issues` columns) and a `Line Items` tab. Tabs and headers are created on first run.
-- **Alerts**: Slack incoming webhook and/or SMTP email for every invoice that needs review or fails.
+- **Alerts**: an email (SMTP, e.g. Gmail) for every invoice that needs review or fails. A Slack webhook is also supported.
 - **Four ways in**: CLI on a file or folder, a watched folder, an IMAP mailbox (Gmail, Outlook...), or an HTTP API that n8n, Make or Zapier can call. An n8n workflow is included.
 - **Errors are reported, not swallowed**: API failures, unreadable files and refusals become a `FAILED` row plus an alert, and the batch keeps going.
 
@@ -94,15 +94,29 @@ Returns the extracted invoice, the status and the list of issues as JSON. Query 
 
 `n8n/invoice-to-sheets.workflow.json` is a ready-to-import workflow:
 
-**Gmail trigger** (unread emails with attachments) → **split attachments** → **HTTP request to this API** (extract, validate, write to Sheets) → **IF status is not OK** → **Slack and/or email alert**.
+**Gmail trigger** (unread emails with attachments) → **split attachments** → **HTTP request to this API** (extract, validate, write to Sheets) → **IF status is not OK** → **email alert**.
 
-```bash
-docker compose up --build      # starts the API on :8000 and n8n on :5678
-```
+It works on n8n Cloud and on self-hosted n8n. After importing (*Workflows → Import from file*):
 
-In n8n: *Workflows → Import from file*, pick the JSON, connect your Gmail and Slack credentials, set the Slack channel and alert email, delete the alert node you don't need, and activate. The workflow reads the API address and token from the `INVOICE_API_URL` and `INVOICE_API_TOKEN` environment variables set in `docker-compose.yml`.
+1. **New invoice email**: connect your Gmail account.
+2. **Extract + validate (Claude)**: replace the URL with your API address (`https://<your-app>.up.railway.app/invoices`, or `http://invoice-api:8000/invoices` with the local `docker compose`). Create a **Header Auth** credential with name `X-API-Key` and your `API_TOKEN` as the value.
+3. **Email alert**: connect Gmail and set the recipient.
+4. Activate the workflow.
 
 The same API works from Make or Zapier with an HTTP module that posts the file as multipart form data.
+
+## Deploy on Railway
+
+The API runs as one small service. Railway builds it from the `Dockerfile` (`railway.json` sets the health check).
+
+1. In Railway: **New Project → Deploy from GitHub repo** and pick this repository.
+2. In the service's **Variables**, add the values from `.env.example`: `ANTHROPIC_API_KEY`, `API_TOKEN`, `SINK=sheets`, `GOOGLE_SHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_JSON` (the whole key file pasted as one line) and the `SMTP_*` / `ALERT_EMAIL_*` values. Railway sets `PORT` itself.
+3. Under **Settings → Networking**, click **Generate Domain**. Check `https://<your-app>.up.railway.app/health` returns `{"status": "ok"}`.
+4. Use that domain in the n8n workflow.
+
+n8n can live in n8n Cloud, or in the same Railway project from Railway's n8n template. If both are on Railway, n8n can call the API over the private network at `http://<service-name>.railway.internal:<PORT>/invoices`.
+
+To run everything on your own machine instead: `docker compose up --build` starts the API on :8000 and n8n on :5678.
 
 ## Configuration
 
@@ -115,7 +129,9 @@ All settings are environment variables; see [`.env.example`](.env.example). The 
 | `CLAUDE_EFFORT` | `medium` | `low` is cheaper and fine for clean digital PDFs |
 | `SINK` | `sheets` | `csv` for local runs |
 | `AMOUNT_TOLERANCE` | `0.05` | Rounding tolerance for amount checks |
-| `SLACK_WEBHOOK_URL`, `SMTP_*`, `ALERT_EMAIL_*` | | Alerts, any combination |
+| `SMTP_*`, `ALERT_EMAIL_*` | | Email alerts (Gmail: `smtp.gmail.com` and an App Password) |
+| `SLACK_WEBHOOK_URL` | | Optional Slack alerts |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | | Service account key as one line, for hosts without files (Railway) |
 | `API_TOKEN` | | Required `X-API-Key` for the HTTP API. Always set it if the API is reachable from outside your machine |
 
 ## Accuracy check
@@ -138,11 +154,12 @@ src/invoice_ai/
   validator.py   business rules -> list of issues
   pipeline.py    extract -> validate -> write -> alert, for one document
   sinks.py       Google Sheets and CSV writers, duplicate lookups
-  alerts.py      Slack webhook and SMTP email
+  alerts.py      email (SMTP) and Slack webhook alerts
   sources.py     files, watched folder, IMAP mailbox
   api.py         FastAPI app for n8n / Make / Zapier
   cli.py         `invoice-ai` command
 n8n/             importable n8n workflow
+railway.json     Railway build and health check settings
 samples/         synthetic invoices, expected results, generator
 tests/           pytest suite
 ```
