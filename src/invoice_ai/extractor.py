@@ -85,12 +85,18 @@ class ClaudeExtractor:
                 messages=[{"role": "user", "content": content}],
                 output_format=InvoiceData,
             )
+        except anthropic.AuthenticationError as exc:
+            raise ExtractionError("Claude API key was rejected. Check ANTHROPIC_API_KEY.") from exc
         except anthropic.RateLimitError as exc:
             raise ExtractionError(f"Rate limited by the Claude API: {exc}") from exc
         except anthropic.APIStatusError as exc:
             raise ExtractionError(f"Claude API error {exc.status_code}: {exc.message}") from exc
         except anthropic.APIConnectionError as exc:
             raise ExtractionError(f"Could not reach the Claude API: {exc}") from exc
+        except TypeError as exc:  # the SDK raises this when no credentials are configured
+            if "authentication" not in str(exc).lower():
+                raise
+            raise ExtractionError("No Claude credentials. Set ANTHROPIC_API_KEY.") from exc
 
         if response.stop_reason == "refusal":
             raise ExtractionError("Claude declined to process this document.")
