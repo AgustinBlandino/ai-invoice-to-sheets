@@ -104,8 +104,8 @@ The same API works from Make or Zapier with an HTTP module that posts the file a
 The API runs as one small service. Railway builds it from the `Dockerfile` (`railway.json` sets the health check).
 
 1. In Railway: **New Project → Deploy from GitHub repo**, pick this repository.
-2. In **Variables**, add `ANTHROPIC_API_KEY` and `API_TOKEN`. Railway sets `PORT` itself.
-3. Under **Settings → Networking**, click **Generate Domain**. `https://<your-app>.up.railway.app/health` should return `{"status": "ok"}`.
+2. In **Variables**, add `ANTHROPIC_API_KEY`, `API_TOKEN` and `PORT=8000`.
+3. Under **Settings → Networking**, click **Generate Domain** with port 8000. `https://<your-app>.up.railway.app/health` should return `{"status": "ok"}`.
 4. Use that domain in the n8n workflow.
 
 n8n can stay in n8n Cloud or run in the same Railway project from Railway's n8n template. To run both on your own machine instead: `docker compose up --build` starts the API on :8000 and n8n on :5678.
