@@ -19,7 +19,7 @@
           "downloadAttachments": true
         }
       },
-      "id": "f0058485-b184-5071-89b2-6515180f7ea1",
+      "id": "8ba19687-1474-5bec-8ba7-72e59074c24d",
       "name": "New invoice email",
       "type": "n8n-nodes-base.gmailTrigger",
       "typeVersion": 1.2,
@@ -32,7 +32,7 @@
       "parameters": {
         "jsCode": "// One item per invoice attachment (PDF or image), keeping who sent it.\nconst out = [];\nfor (const item of $input.all()) {\n  for (const bin of Object.values(item.binary ?? {})) {\n    const name = (bin.fileName ?? '').toLowerCase();\n    if (!/\\.(pdf|png|jpe?g|webp)$/.test(name)) continue;\n    out.push({\n      json: {\n        fileName: bin.fileName,\n        from: item.json.from?.text ?? item.json.from ?? 'unknown',\n        subject: item.json.subject ?? '',\n      },\n      binary: { data: bin },\n    });\n  }\n}\nreturn out;"
       },
-      "id": "9d53b108-8a50-569a-9ed6-6df6c6cbd8ff",
+      "id": "6423314f-fbe8-5da2-9a0a-d7ca54494c57",
       "name": "Split attachments",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -44,7 +44,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://YOUR-INVOICE-API.up.railway.app/invoices",
+        "url": "https://YOUR-INVOICE-API/invoices",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendQuery": true,
@@ -52,11 +52,7 @@
           "parameters": [
             {
               "name": "source",
-              "value": "=email:{{ $json.from }}"
-            },
-            {
-              "name": "notify",
-              "value": "false"
+              "value": "=email: {{ $json.from }}"
             }
           ]
         },
@@ -75,7 +71,7 @@
           "timeout": 120000
         }
       },
-      "id": "89c71161-9469-5ec8-abd6-694678dc9674",
+      "id": "3c5cd039-fb4b-54e4-89fe-995888ff69af",
       "name": "Extract + validate (Claude)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -89,6 +85,76 @@
     },
     {
       "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1"
+        },
+        "options": {}
+      },
+      "id": "61a66cc8-6289-5dff-b62e-ad0b3da6e0e5",
+      "name": "Read existing rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        660,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Flag invoices that are already in the sheet (same vendor + number, or the same file),\n// including repeats inside this same batch of emails.\nconst existing = $('Read existing rows').all().map(i => i.json);\nconst keys = new Set(existing.map(r => r['Invoice Key']).filter(Boolean));\nconst hashes = new Set(existing.map(r => r['File Hash']).filter(Boolean));\n\nreturn $('Extract + validate (Claude)').all().map(item => {\n  const row = { ...item.json.row };\n  const key = row['Invoice Key'];\n  const duplicate = (key && keys.has(key)) || hashes.has(row['File Hash']);\n  if (duplicate) {\n    row.Status = 'NEEDS_REVIEW';\n    const msg = `[error] Invoice ${row['Invoice #'] || row.File} from ${row.Vendor || 'unknown vendor'} is already in the sheet.`;\n    row.Issues = row.Issues ? `${row.Issues}; ${msg}` : msg;\n  }\n  if (key) keys.add(key);\n  hashes.add(row['File Hash']);\n  return { json: row };\n});"
+      },
+      "id": "c15b28c7-b8ab-517d-8fd0-d815a2888193",
+      "name": "Check duplicates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "1fd73eb5-6059-5785-a555-84269af1e28c",
+      "name": "Add row to sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
         "conditions": {
           "options": {
             "caseSensitive": true,
@@ -98,7 +164,7 @@
           "conditions": [
             {
               "id": "45694b71-483e-506c-8b46-2cc45e2046b9",
-              "leftValue": "={{ $json.status }}",
+              "leftValue": "={{ $json.Status }}",
               "rightValue": "OK",
               "operator": {
                 "type": "string",
@@ -110,12 +176,12 @@
         },
         "options": {}
       },
-      "id": "67f3ba53-0f08-5e10-b2eb-24542abedf21",
+      "id": "7d623a12-58a2-551d-84dc-25323da44775",
       "name": "Needs review?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        660,
+        1320,
         0
       ]
     },
@@ -124,17 +190,19 @@
         "resource": "message",
         "operation": "send",
         "sendTo": "you@example.com",
-        "subject": "=[Needs review] Invoice {{ $json.invoice?.invoice_number ?? $json.file_name }}",
+        "subject": "=[Needs review] Invoice {{ $json['Invoice #'] || $json.File }} from {{ $json.Vendor || 'unknown vendor' }}",
         "emailType": "text",
-        "message": "=Invoice needs review: {{ $json.invoice?.vendor_name ?? $json.file_name }} #{{ $json.invoice?.invoice_number ?? '?' }}\nStatus: {{ $json.status }}\nTotal: {{ $json.invoice?.total ?? '-' }} {{ $json.invoice?.currency ?? '' }}\nIssues:\n{{ $json.issues.map(i => '• ' + i.message).join('\\n') }}",
-        "options": {}
+        "message": "=Invoice needs review: {{ $json.Vendor || $json.File }} #{{ $json['Invoice #'] || '?' }}\n\nStatus: {{ $json.Status }}\nTotal: {{ $json.Total }} {{ $json.Currency }}\nFile: {{ $json.File }}\nSource: {{ $json.Source }}\n\nIssues:\n{{ $json.Issues.split('; ').map(i => '- ' + i).join('\\n') }}",
+        "options": {
+          "appendAttribution": false
+        }
       },
-      "id": "54b43671-c20f-5df9-b9a1-a29bd2d9fd93",
+      "id": "6992499e-42b4-5e1c-8681-642af99858f6",
       "name": "Email alert",
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
-        880,
+        1540,
         -100
       ]
     }
@@ -163,6 +231,39 @@
       ]
     },
     "Extract + validate (Claude)": {
+      "main": [
+        [
+          {
+            "node": "Read existing rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read existing rows": {
+      "main": [
+        [
+          {
+            "node": "Check duplicates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check duplicates": {
+      "main": [
+        [
+          {
+            "node": "Add row to sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add row to sheet": {
       "main": [
         [
           {

@@ -1,49 +1,53 @@
 # AI Invoice to Google Sheets
 
-Invoices arrive as PDFs, scans or email attachments. This project reads them with Claude, checks the numbers in code, and writes one clean row per invoice to Google Sheets. Anything that doesn't add up (a wrong total, a duplicate, a missing field) is flagged in the sheet and emailed to someone to check.
+Invoices arrive by email as PDFs, scans or photos. This project reads them with Claude, checks the numbers in code, and adds one clean row per invoice to Google Sheets. Anything that doesn't add up (a wrong total, a duplicate, a missing field) is flagged in the sheet and emailed to someone to check.
 
 ```mermaid
 flowchart LR
-    A[Email inbox / folder / n8n / API] --> B[Claude extracts<br/>vendor, dates, line items, totals]
-    B --> C{Validation in code}
-    C -- OK --> D[(Google Sheets<br/>Invoices + Line Items)]
-    C -- Needs review --> D
-    C -- Needs review --> E[Email alert]
+    A[Gmail: new email<br/>with invoice] --> B[Invoice API<br/>Claude extracts + code validates]
+    B --> C{Already in<br/>the sheet?}
+    C --> D[(Google Sheets)]
+    D --> E{Status OK?}
+    E -- No --> F[Email alert]
 ```
+
+**How the work is split**
+
+- **Invoice API (Python, this repo)** does the AI part: Claude reads the document and returns structured data, and plain code validates it. It stores nothing and needs only a Claude API key.
+- **n8n** does the plumbing with the client's own Google login (OAuth): watches Gmail, writes to Google Sheets, sends the alert. No service accounts, key files or SMTP passwords.
 
 ## What it does
 
-- **Reads any invoice layout**: digital PDFs, scanned or photographed invoices (PNG/JPG/image-only PDFs), and invoices in other languages and number formats (for example `1.234,56` and `DD/MM/YYYY`). No templates or per-vendor rules.
+- **Reads any invoice layout**: digital PDFs, scanned or photographed invoices (PNG/JPG/image-only PDFs), and other languages and number formats (`1.234,56`, `DD/MM/YYYY`). No templates or per-vendor rules.
 - **Structured extraction**: Claude returns JSON that must match a typed schema (`src/invoice_ai/models.py`): vendor, tax ID, invoice number, dates, currency, line items, subtotal, tax and total.
 - **Validation in plain code**, not by the model:
   | Check | Result |
   |---|---|
   | Line items add up to the subtotal (or total, for tax-inclusive receipts) | error |
   | Subtotal + tax = total | error |
-  | Same vendor + invoice number already in the sheet | error (duplicate) |
-  | Same file processed twice | error, and Claude is not called again |
+  | Same vendor + invoice number, or same file, already in the sheet | error (duplicate) |
   | Missing vendor, number, date or total | error |
   | Invalid or future invoice date | error |
   | Quantity x unit price differs from the line amount | warning |
   | Invoice older than `MAX_INVOICE_AGE_DAYS`, due date before issue date | warning |
-- **Google Sheets output**: an `Invoices` tab (one row per invoice, with `Status` and `Issues` columns) and a `Line Items` tab. Tabs and headers are created on first run.
-- **Alerts**: an email (SMTP, e.g. Gmail) for every invoice that needs review or fails. A Slack webhook is also supported.
-- **Four ways in**: CLI on a file or folder, a watched folder, an IMAP mailbox (Gmail, Outlook...), or an HTTP API that n8n, Make or Zapier can call. An n8n workflow is included.
-- **Errors are reported, not swallowed**: API failures, unreadable files and refusals become a `FAILED` row plus an alert, and the batch keeps going.
+- **Google Sheets output**: one row per invoice with `Status` (`OK`, `NEEDS_REVIEW`, `FAILED`), `Issues`, the extracted fields and a line-item summary. Headers are created on the first run.
+- **Email alert** for every invoice that needs review or failed.
+- **Errors are reported, not swallowed**: API failures, unreadable files and refusals become a `FAILED` row plus an alert.
+- **Cheap**: with Claude Haiku 5.5 a one-page invoice uses about 4,000 input and 300-550 output tokens, well under US$0.001 per invoice at published prices.
 
-## Quick start (local, no Google account needed)
+## 1. Try it locally (5 minutes, only a Claude API key)
 
 ```bash
 git clone https://github.com/AgustinBlandino/ai-invoice-to-sheets.git
 cd ai-invoice-to-sheets
-python -m venv .venv && source .venv/bin/activate
+python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
-cp .env.example .env          # add your ANTHROPIC_API_KEY
+cp .env.example .env                                   # add your ANTHROPIC_API_KEY
 
-invoice-ai --sink csv process samples/invoices
+invoice-ai process samples/invoices
 ```
 
-Output (abridged; your run may also show warnings if Claude adds a note):
+Output:
 
 ```
 OK            acme-office-supplies-INV-10482.pdf            1,188.55 USD
@@ -55,32 +59,15 @@ NEEDS_REVIEW  resent-acme-office-supplies-INV-10482.pdf     1,188.55 USD  [error
 5 processed: 3 OK, 2 need review.
 ```
 
-Results go to `output/invoices.csv` and `output/line_items.csv`. Delete the `output/` folder to start over.
+Local runs write `output/invoices.csv` and `output/line_items.csv` (delete `output/` to start over). `invoice-ai watch inbox/` processes files dropped into a folder.
 
-The sample invoices in `samples/invoices/` are synthetic (fictional companies and numbers) and cover the main cases: a clean invoice, a scanned one, a Spanish-language one in ARS, one whose items don't add up, and the same invoice sent twice. `samples/generate_samples.py` recreates them.
+The sample invoices in `samples/invoices/` are synthetic (fictional companies and numbers): a clean invoice, a scanned one, a Spanish-language one in ARS, one whose items don't add up, and the same invoice sent twice. `samples/generate_samples.py` recreates them.
 
-## Google Sheets setup
-
-1. In Google Cloud Console, create a project, enable the **Google Sheets API**, and create a **service account**. Download its JSON key as `service-account.json` in the project folder (it is git-ignored).
-2. Create a Google Sheet and **share it with the service account's email** (Editor).
-3. In `.env`, set `SINK=sheets`, `GOOGLE_SHEET_ID` (the long ID in the sheet URL) and `GOOGLE_SERVICE_ACCOUNT_FILE`.
-4. Run `invoice-ai process samples/invoices`.
-
-Tip: add conditional formatting on the `Status` column (`NEEDS_REVIEW` in amber, `FAILED` in red) so the review queue stands out.
-
-## Inputs
+## 2. Run the API
 
 ```bash
-invoice-ai process path/to/invoice.pdf     # one file
-invoice-ai process path/to/folder          # every PDF/image in a folder
-invoice-ai watch inbox/                    # poll a folder; files move to inbox/processed or inbox/review
-invoice-ai imap                            # unread emails with invoice attachments (IMAP_* in .env)
-invoice-ai serve --port 8000               # HTTP API, docs at http://localhost:8000/docs
+invoice-ai serve --port 8000        # docs at http://localhost:8000/docs
 ```
-
-For Gmail over IMAP, turn on 2-step verification and use an [App Password](https://myaccount.google.com/apppasswords).
-
-### HTTP API
 
 ```bash
 curl -X POST "http://localhost:8000/invoices?source=manual" \
@@ -88,55 +75,57 @@ curl -X POST "http://localhost:8000/invoices?source=manual" \
   -F "file=@samples/invoices/northwind-logistics-NW-55310.pdf"
 ```
 
-Returns the extracted invoice, the status and the list of issues as JSON. Query options: `write=false` to skip the sheet, `notify=false` to skip alerts.
+The response has the extracted `invoice`, the `status`, the list of `issues`, and a `row` object whose keys are the sheet's column names, ready to append. The API itself keeps no data.
 
-## n8n workflow
+To reach the API from n8n Cloud, it needs a public HTTPS address:
 
-`n8n/invoice-to-sheets.workflow.json` is a ready-to-import workflow:
+- **For a demo or test**: a free Cloudflare quick tunnel, no account needed. Run `cloudflared tunnel --url http://localhost:8000` and use the `https://....trycloudflare.com` address it prints. The address changes every time you start it.
+- **To run permanently**: deploy to Railway (below).
 
-**Gmail trigger** (unread emails with attachments) → **split attachments** → **HTTP request to this API** (extract, validate, write to Sheets) → **IF status is not OK** → **email alert**.
+Set `API_TOKEN` in `.env` before exposing the API.
 
-It works on n8n Cloud and on self-hosted n8n. After importing (*Workflows → Import from file*):
+## 3. Import the n8n workflow
 
-1. **New invoice email**: connect your Gmail account.
-2. **Extract + validate (Claude)**: replace the URL with your API address (`https://<your-app>.up.railway.app/invoices`, or `http://invoice-api:8000/invoices` with the local `docker compose`). Create a **Header Auth** credential with name `X-API-Key` and your `API_TOKEN` as the value.
-3. **Email alert**: connect Gmail and set the recipient.
-4. Activate the workflow.
+`n8n/invoice-to-sheets.workflow.json` works on n8n Cloud and self-hosted n8n:
 
-The same API works from Make or Zapier with an HTTP module that posts the file as multipart form data.
+**New invoice email** (Gmail) → **Split attachments** → **Extract + validate** (this API) → **Read existing rows** + **Check duplicates** → **Add row to sheet** → **Needs review?** → **Email alert** (Gmail)
+
+1. Create an empty Google Sheet.
+2. In n8n: *Workflows → Import from file*, pick the JSON.
+3. **New invoice email** and **Email alert**: sign in with Google (Gmail OAuth). In **Email alert**, set who gets the alerts.
+4. **Read existing rows** and **Add row to sheet**: sign in with Google (Sheets OAuth), pick your spreadsheet and its first tab.
+5. **Extract + validate**: replace `https://YOUR-INVOICE-API` with your API address (tunnel or Railway). Create a **Header Auth** credential with name `X-API-Key` and your `API_TOKEN` as the value.
+6. Send yourself an email with one of the sample PDFs attached, then click *Test workflow* or activate it.
+
+The same API works from Make or Zapier with an HTTP module that posts the file as multipart form data, followed by their Google Sheets and Gmail modules.
 
 ## Deploy on Railway
 
 The API runs as one small service. Railway builds it from the `Dockerfile` (`railway.json` sets the health check).
 
-1. In Railway: **New Project → Deploy from GitHub repo** and pick this repository.
-2. In the service's **Variables**, add the values from `.env.example`: `ANTHROPIC_API_KEY`, `API_TOKEN`, `SINK=sheets`, `GOOGLE_SHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_JSON` (the whole key file pasted as one line) and the `SMTP_*` / `ALERT_EMAIL_*` values. Railway sets `PORT` itself.
-3. Under **Settings → Networking**, click **Generate Domain**. Check `https://<your-app>.up.railway.app/health` returns `{"status": "ok"}`.
+1. In Railway: **New Project → Deploy from GitHub repo**, pick this repository.
+2. In **Variables**, add `ANTHROPIC_API_KEY` and `API_TOKEN`. Railway sets `PORT` itself.
+3. Under **Settings → Networking**, click **Generate Domain**. `https://<your-app>.up.railway.app/health` should return `{"status": "ok"}`.
 4. Use that domain in the n8n workflow.
 
-n8n can live in n8n Cloud, or in the same Railway project from Railway's n8n template. If both are on Railway, n8n can call the API over the private network at `http://<service-name>.railway.internal:<PORT>/invoices`.
-
-To run everything on your own machine instead: `docker compose up --build` starts the API on :8000 and n8n on :5678.
+n8n can stay in n8n Cloud or run in the same Railway project from Railway's n8n template. To run both on your own machine instead: `docker compose up --build` starts the API on :8000 and n8n on :5678.
 
 ## Configuration
 
-All settings are environment variables; see [`.env.example`](.env.example). The main ones:
+All settings are environment variables; see [`.env.example`](.env.example).
 
 | Variable | Default | Notes |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | | Or sign in with `ant auth login` |
-| `CLAUDE_MODEL` | `claude-haiku-5-5` | Cheapest current model and accurate on the samples. Try `claude-sonnet-5-5` for hard scans or handwriting |
+| `ANTHROPIC_API_KEY` | | Required |
+| `API_TOKEN` | | `X-API-Key` the API requires. Set it whenever the API is public |
+| `CLAUDE_MODEL` | `claude-haiku-5-5` | Cheapest current model, accurate on the samples. Try `claude-sonnet-5-5` for hard scans or handwriting |
 | `CLAUDE_EFFORT` | `medium` | `low` is cheaper for clean digital PDFs |
-| `SINK` | `sheets` | `csv` for local runs |
 | `AMOUNT_TOLERANCE` | `0.05` | Rounding tolerance for amount checks |
-| `SMTP_*`, `ALERT_EMAIL_*` | | Email alerts (Gmail: `smtp.gmail.com` and an App Password) |
-| `SLACK_WEBHOOK_URL` | | Optional Slack alerts |
-| `GOOGLE_SERVICE_ACCOUNT_JSON` | | Service account key as one line, for hosts without files (Railway) |
-| `API_TOKEN` | | Required `X-API-Key` for the HTTP API. Always set it if the API is reachable from outside your machine |
+| `MAX_INVOICE_AGE_DAYS` | `365` | Older invoices get a warning |
 
 ## Accuracy check
 
-`scripts/check_accuracy.py` runs the real extractor on every sample and compares each field with the hand-checked answers in `samples/expected/`. Use it after changing the prompt, the schema or the model. Add a client's real invoices (and their expected JSON) to measure accuracy on their documents before going live.
+`scripts/check_accuracy.py` runs the real extractor on every sample and compares each field with the hand-checked answers in `samples/expected/`. Use it after changing the prompt, schema or model, and add a client's real invoices (with their expected JSON) to measure accuracy on their documents before going live.
 
 ## Tests
 
@@ -144,7 +133,7 @@ All settings are environment variables; see [`.env.example`](.env.example). The 
 pytest
 ```
 
-The tests cover the validation rules, the full pipeline on the sample invoices, duplicate handling, failure handling and the HTTP API. They use a stand-in extractor that returns the expected JSON, so they run offline and cost nothing.
+The tests cover the validation rules, the pipeline on the sample invoices, duplicate handling, failure handling and the HTTP API. They use a stand-in extractor that returns the expected JSON, so they run offline and cost nothing.
 
 ## Project structure
 
@@ -152,27 +141,27 @@ The tests cover the validation rules, the full pipeline on the sample invoices, 
 src/invoice_ai/
   extractor.py   Claude call: PDF/image -> InvoiceData (structured outputs)
   validator.py   business rules -> list of issues
-  pipeline.py    extract -> validate -> write -> alert, for one document
-  sinks.py       Google Sheets and CSV writers, duplicate lookups
-  alerts.py      email (SMTP) and Slack webhook alerts
-  sources.py     files, watched folder, IMAP mailbox
+  pipeline.py    extract -> validate (-> local CSV) for one document
+  sinks.py       sheet row layout and the local CSV writer
+  sources.py     file, folder and watched-folder inputs
   api.py         FastAPI app for n8n / Make / Zapier
   cli.py         `invoice-ai` command
 n8n/             importable n8n workflow
-railway.json     Railway build and health check settings
 samples/         synthetic invoices, expected results, generator
+scripts/         accuracy check against the real API
 tests/           pytest suite
+railway.json     Railway build and health check settings
 ```
 
 ## Adapting it to a real business
 
-- **Different fields** (PO number, cost center, payment terms): add them to `InvoiceData` and to `INVOICE_HEADERS`. Claude fills new fields with no extra prompt work in most cases.
-- **Different destination** (Airtable, a CRM, QuickBooks, a database): write a new class with the same two methods as `CsvSink` (`known` and `write`).
+- **Different fields** (PO number, cost center, payment terms): add them to `InvoiceData` and `INVOICE_HEADERS`. Claude fills new fields with no extra prompt work in most cases.
+- **Different destination** (Airtable, a CRM, QuickBooks): swap the Google Sheets nodes in n8n for that app's nodes. The API's `row` output stays the same.
 - **Approval rules** (amount limits, approved vendor list, PO matching): add checks in `validator.py`.
 - **Volume**: each invoice is one API call. For large backlogs, the Message Batches API halves the cost.
 
 ## Security notes
 
-- Credentials live in `.env` and `service-account.json`, both git-ignored. Never commit them.
+- The only secrets are the Claude API key and `API_TOKEN`, both in `.env` (git-ignored). Google access stays inside n8n's OAuth credentials.
 - Invoices are sent to the Claude API for processing. Check that this fits the client's data policies.
-- Accounts, API keys and the Google service account should belong to the client, not the developer.
+- Accounts and API keys should belong to the client, not the developer.

@@ -4,12 +4,11 @@ from fastapi.testclient import TestClient
 from invoice_ai import api
 from invoice_ai.config import Settings
 from invoice_ai.pipeline import Pipeline
-from invoice_ai.sinks import CsvSink
 
 
 def client(tmp_path, fixture_extractor, token="secret"):
-    settings = Settings(api_token=token, sink="csv", csv_output_dir=str(tmp_path))
-    pipeline = Pipeline(fixture_extractor, CsvSink(str(tmp_path)), None)
+    settings = Settings(api_token=token)
+    pipeline = Pipeline(fixture_extractor)
     api.app.dependency_overrides = {
         api.get_settings: lambda: settings,
         api.get_pipeline: lambda: pipeline,
@@ -33,6 +32,11 @@ def test_process_invoice(tmp_path, fixture_extractor):
     body = r.json()
     assert body["status"] == "NEEDS_REVIEW"
     assert body["invoice"]["invoice_number"] == "NW-55310"
+    assert body["invoice_key"] == "227654321|nw55310"
+    assert body["row"]["Status"] == "NEEDS_REVIEW"
+    assert body["row"]["Total"] == 1024.2
+    assert "752.20" in body["row"]["Issues"]
+    assert list(tmp_path.iterdir()) == []  # the API stores nothing
 
 
 def test_rejects_unsupported_type(tmp_path, fixture_extractor):

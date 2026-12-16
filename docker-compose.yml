@@ -8,8 +8,6 @@ services:
     env_file: .env
     environment:
       - PORT=8000
-    volumes:
-      - ./service-account.json:/app/service-account.json:ro
     ports:
       - "8000:8000"
 

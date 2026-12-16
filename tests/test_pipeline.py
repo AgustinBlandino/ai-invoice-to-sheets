@@ -7,17 +7,8 @@ from invoice_ai.sinks import CsvSink
 from invoice_ai.sources import process_path
 
 
-class RecordingNotifier:
-    def __init__(self):
-        self.sent = []
-
-    def notify(self, result):
-        self.sent.append(result)
-
-
 def test_end_to_end_on_samples(tmp_path, fixture_extractor):
-    notifier = RecordingNotifier()
-    pipeline = Pipeline(fixture_extractor, CsvSink(str(tmp_path)), notifier)
+    pipeline = Pipeline(fixture_extractor, CsvSink(str(tmp_path)))
 
     results = {r.file_name: r for r in process_path(pipeline, SAMPLES)}
 
@@ -33,9 +24,6 @@ def test_end_to_end_on_samples(tmp_path, fixture_extractor):
     assert northwind.status == Status.NEEDS_REVIEW
     assert "LINE_ITEMS_MISMATCH" in {i.code for i in northwind.issues}
 
-    assert {r.file_name for r in notifier.sent} == {
-        "resent-acme-office-supplies-INV-10482.pdf", "northwind-logistics-NW-55310.pdf"}
-
     rows = (tmp_path / "invoices.csv").read_text().splitlines()
     assert len(rows) == 1 + 5
     lines = (tmp_path / "line_items.csv").read_text().splitlines()
@@ -43,7 +31,7 @@ def test_end_to_end_on_samples(tmp_path, fixture_extractor):
 
 
 def test_same_file_twice_skips_extraction(tmp_path, fixture_extractor):
-    pipeline = Pipeline(fixture_extractor, CsvSink(str(tmp_path)), None)
+    pipeline = Pipeline(fixture_extractor, CsvSink(str(tmp_path)))
     path = SAMPLES / "acme-office-supplies-INV-10482.pdf"
     pipeline.process(path.read_bytes(), path.name)
     second = pipeline.process(path.read_bytes(), path.name)
@@ -56,8 +44,7 @@ def test_extraction_failure_is_reported_not_raised(tmp_path):
         def extract(self, data, file_name):
             raise ExtractionError("Claude API error 529: overloaded")
 
-    notifier = RecordingNotifier()
-    pipeline = Pipeline(Broken(), CsvSink(str(tmp_path)), notifier)
+    pipeline = Pipeline(Broken(), CsvSink(str(tmp_path)))
     result = pipeline.process(b"%PDF-1.4 fake", "x.pdf")
     assert result.status == Status.FAILED
-    assert notifier.sent == [result]
+    assert result.issues[0].code == "EXTRACTION_FAILED"

@@ -1,17 +1,14 @@
-"""Input sources: local files/folders and an IMAP mailbox."""
+"""Local inputs: a single file, a folder, or a watched folder."""
 
 from __future__ import annotations
 
-import email
-import imaplib
 import logging
 import shutil
 import time
-from email.message import Message
 from pathlib import Path
 from typing import Iterator
 
-from .extractor import SUPPORTED_TYPES, ExtractionError, detect_media_type
+from .extractor import ExtractionError, detect_media_type
 from .models import ProcessResult, Status
 from .pipeline import Pipeline
 
@@ -52,41 +49,3 @@ def watch_folder(pipeline: Pipeline, inbox: Path, interval: int = 10) -> None:
             target = done if result.status == Status.OK else review
             shutil.move(str(p), target / p.name)
         time.sleep(interval)
-
-
-def _attachments(msg: Message) -> Iterator[tuple[str, bytes]]:
-    for part in msg.walk():
-        name = part.get_filename()
-        if not name:
-            continue
-        name = str(email.header.make_header(email.header.decode_header(name)))
-        ctype = part.get_content_type()
-        if ctype in SUPPORTED_TYPES or _is_supported(name):
-            payload = part.get_payload(decode=True)
-            if payload:
-                yield name, payload
-
-
-def poll_imap(pipeline: Pipeline, host: str, user: str, password: str,
-              folder: str = "INBOX") -> list[ProcessResult]:
-    """Process invoice attachments in unread emails, then mark those emails as read."""
-    results: list[ProcessResult] = []
-    with imaplib.IMAP4_SSL(host) as imap:
-        imap.login(user, password)
-        imap.select(folder)
-        status, data = imap.search(None, "UNSEEN")
-        if status != "OK":
-            raise RuntimeError(f"IMAP search failed: {status}")
-        ids = data[0].split()
-        log.info("%d unread email(s) in %s", len(ids), folder)
-        for msg_id in ids:
-            _, msg_data = imap.fetch(msg_id, "(BODY.PEEK[])")
-            msg = email.message_from_bytes(msg_data[0][1])
-            sender = msg.get("From", "unknown")
-            found = False
-            for name, payload in _attachments(msg):
-                found = True
-                results.append(pipeline.process(payload, name, source=f"email:{sender}"))
-            if found:
-                imap.store(msg_id, "+FLAGS", "\\Seen")
-    return results
